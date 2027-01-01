@@ -29,22 +29,28 @@ app.get('/admin', (req, res) => {
   }
   res.type('html').send(`<!doctype html><html><body>
     <h3>Panel Admina ESP32</h3>
-    <input type="color" id="col" value="#0078ff">
+    <label>Kolor: <input type="color" id="col" value="#0078ff"></label><br><br>
+    <label>Jasność: <input type="range" id="br" min="0" max="255" value="${ledState.brightness}"></label><br><br>
     <button id="listenBtn">Nasłuchuj</button>
     <script>
       const proto = location.protocol === 'https:' ? 'wss' : 'ws';
       const ws = new WebSocket(proto + '://' + location.host + '/admin');
       ws.binaryType = 'arraybuffer';
       let ctx = null, nextTime = 0, listening = false;
-      document.getElementById('col').oninput = (e) => {
-        const v = e.target.value;
+      function sendLed() {
+        if (ws.readyState !== WebSocket.OPEN) return;
+        const v = document.getElementById('col').value;
+        const brightness = Number(document.getElementById('br').value);
         ws.send(JSON.stringify({
           type: 'led',
           r: parseInt(v.slice(1,3),16),
           g: parseInt(v.slice(3,5),16),
-          b: parseInt(v.slice(5,7),16)
+          b: parseInt(v.slice(5,7),16),
+          brightness
         }));
-      };
+      }
+      document.getElementById('col').oninput = sendLed;
+      document.getElementById('br').oninput = sendLed;
       document.getElementById('listenBtn').onclick = () => {
         listening = !listening;
         if (listening && !ctx) ctx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 16000 });
@@ -87,7 +93,13 @@ server.on('upgrade', (req, socket, head) => {
       ws.on('message', (raw) => {
         const msg = JSON.parse(raw.toString());
         if (msg.type === 'led') {
-          ledState = { ...ledState, r: msg.r, g: msg.g, b: msg.b };
+          ledState = {
+            ...ledState,
+            r: msg.r,
+            g: msg.g,
+            b: msg.b,
+            brightness: typeof msg.brightness === 'number' ? msg.brightness : ledState.brightness
+          };
           for (const e of espClients) if (e.readyState === WebSocket.OPEN) e.send(JSON.stringify({ type: 'led', ...ledState, listen: listenActive }));
         } else if (msg.type === 'listen') {
           listenActive = Boolean(msg.active);
